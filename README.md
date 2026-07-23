@@ -103,6 +103,9 @@ difference of projection centers in the two `prefix.nnkp` files
 translated onto its perturbed position before overlapping with the perturbed
 bands. It auto-detects `wfcN.hdf5`/`wfcN.dat` per folder.
 
+Pass `--no-displacement` to skip the rigid shift (`dR_n = 0`), overlapping the
+reference Wannier functions with the perturbed bands without translating them.
+
 The script uses dependencies (WannierIO, HDF5, …) that are direct dependencies
 of the *package* but not of an end-user environment, so it must be run from a
 **clone or `Pkg.develop` checkout** of this repo, not from a bare `Pkg.add`
@@ -128,8 +131,9 @@ julia --project=/path/to/QEWavefunctions.jl /path/to/QEWavefunctions.jl/scripts/
 ```
 
 where `folder_orig` holds `<prefix>.nnkp` + `<prefix>.chk`, `folder_pert` holds
-`<prefix>.nnkp`, and `wfcdir_orig`/`wfcdir_pert` hold the QE `wfcN` files. Run
-with no arguments to print the full usage message.
+`<prefix>.nnkp`, and `wfcdir_orig`/`wfcdir_pert` hold the QE `wfcN` files. Pass
+`--no-displacement` to disable the rigid shift. Run with no arguments to print
+the full usage message.
 
 A complete Si workflow (QE + Wannier90 + `generate_amn.jl`) is provided in
 [`examples/Si`](examples/Si): edit the tool paths at the top of

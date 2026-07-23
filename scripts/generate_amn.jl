@@ -7,18 +7,19 @@
 # function n is translated by dR_n before overlapping with the perturbed bands.
 #
 # Usage:
-#   ./scripts/generate_amn.jl prefix folder_orig folder_pert wfcdir_orig wfcdir_pert output.amn
+#   ./scripts/generate_amn.jl [--no-displacement] prefix folder_orig folder_pert wfcdir_orig wfcdir_pert output.amn
 #
 # or, if julia is not on PATH / the environment is installed elsewhere:
 #   julia --project=/path/to/QEWavefunctions.jl scripts/generate_amn.jl ARGS...
 #
 # Arguments:
-#   prefix        Wannier90 prefix (reads <prefix>.chk and <prefix>.nnkp)
-#   folder_orig   Folder with <prefix>.nnkp and <prefix>.chk of the reference system
-#   folder_pert   Folder with <prefix>.nnkp of the perturbed system
-#   wfcdir_orig   QE save folder with reference wfcN.hdf5 or wfcN.dat
-#   wfcdir_pert   QE save folder with perturbed wfcN.hdf5 or wfcN.dat
-#   output.amn    Output amn file path
+#   prefix             Wannier90 prefix (reads <prefix>.chk and <prefix>.nnkp)
+#   folder_orig        Folder with <prefix>.nnkp and <prefix>.chk of the reference system
+#   folder_pert        Folder with <prefix>.nnkp of the perturbed system
+#   wfcdir_orig        QE save folder with reference wfcN.hdf5 or wfcN.dat
+#   wfcdir_pert        QE save folder with perturbed wfcN.hdf5 or wfcN.dat
+#   output.amn         Output amn file path
+#   --no-displacement  Do not apply the per-WF rigid shift dR_n (default: apply it)
 #
 # wfc files in either HDF5 (wfcN.hdf5) or Fortran binary (wfcN.dat) format are
 # auto-detected per folder.
@@ -113,16 +114,24 @@ function _read_projection_shifts(nnkp_orig, nnkp_pert)
 end
 
 function generate_amn_using_rigid_WF(prefix, folder_orig, folder_pert,
-                                     wfcdir_orig, wfcdir_pert, filename_output)
+                                     wfcdir_orig, wfcdir_pert, filename_output;
+                                     displace=true)
     # Reference Wannier functions
     chk = read_chk(joinpath(folder_orig, prefix * ".chk"))
 
     # Per-WF rigid shift from projection centers (crystal coordinates)
     dR_crys = _read_projection_shifts(joinpath(folder_orig, prefix * ".nnkp"),
                                       joinpath(folder_pert, prefix * ".nnkp"))
-    println("# Per-WF rigid shift dR_n = center_pert_n - center_orig_n (crystal coordinates):")
-    for (n, dR) in enumerate(dR_crys)
-        println("#   WF $n : [$(dR[1]), $(dR[2]), $(dR[3])]")
+    if displace
+        println("# Per-WF rigid shift dR_n = center_pert_n - center_orig_n (crystal coordinates):")
+        for (n, dR) in enumerate(dR_crys)
+            println("#   WF $n : [$(dR[1]), $(dR[2]), $(dR[3])]")
+        end
+    else
+        # --no-displacement: overlap the reference WFs with the perturbed bands
+        # without translating them (dR_n = 0, so all phases are 1).
+        dR_crys = fill(zero(SVector{3, Float64}), length(dR_crys))
+        println("# Displacement disabled (--no-displacement): no rigid shift applied")
     end
     flush(stdout)
 
@@ -215,44 +224,51 @@ function generate_amn_using_rigid_WF(prefix, folder_orig, folder_pert,
         A_ik
     end
 
-    header = "# Created using rigidly-shifted Wannier functions (shift from nnkp projection centers)"
+    header = displace ?
+        "# Created using rigidly-shifted Wannier functions (shift from nnkp projection centers)" :
+        "# Created using unshifted reference Wannier functions (--no-displacement)"
     write_amn(filename_output, A; header)
 end;
 
 
 function main(args)
-    if length(args) != 6
+    displace = !("--no-displacement" in args)
+    positional = filter(a -> a != "--no-displacement", args)
+    if length(positional) != 6
         println(stderr, """
-        Usage: generate_amn.jl prefix folder_orig folder_pert wfcdir_orig wfcdir_pert output.amn
+        Usage: generate_amn.jl [--no-displacement] prefix folder_orig folder_pert wfcdir_orig wfcdir_pert output.amn
 
-          prefix        Wannier90 prefix (reads <prefix>.chk and <prefix>.nnkp)
-          folder_orig   Folder with <prefix>.nnkp and <prefix>.chk of the reference system
-          folder_pert   Folder with <prefix>.nnkp of the perturbed system
-          wfcdir_orig   QE save folder with reference wfcN.hdf5 or wfcN.dat
-          wfcdir_pert   QE save folder with perturbed wfcN.hdf5 or wfcN.dat
-          output.amn    Output amn file path
+          prefix             Wannier90 prefix (reads <prefix>.chk and <prefix>.nnkp)
+          folder_orig        Folder with <prefix>.nnkp and <prefix>.chk of the reference system
+          folder_pert        Folder with <prefix>.nnkp of the perturbed system
+          wfcdir_orig        QE save folder with reference wfcN.hdf5 or wfcN.dat
+          wfcdir_pert        QE save folder with perturbed wfcN.hdf5 or wfcN.dat
+          output.amn         Output amn file path
+
+          --no-displacement  Do not apply the per-WF rigid shift dR_n (default: apply it)
         """)
         exit(1)
     end
 
-    prefix = args[1]
-    folder_orig = args[2]
-    folder_pert = args[3]
-    wfcdir_orig = args[4]
-    wfcdir_pert = args[5]
-    filename_output = args[6]
+    prefix = positional[1]
+    folder_orig = positional[2]
+    folder_pert = positional[3]
+    wfcdir_orig = positional[4]
+    wfcdir_pert = positional[5]
+    filename_output = positional[6]
 
-    println("# Generating amn file using rigidly displaced Wannier functions")
+    println("# Generating amn file using ", displace ? "rigidly displaced" : "unshifted", " Wannier functions")
     println("# Wannier90 prefix                      : $prefix")
     println("# nnkp/chk folder of reference system   : $folder_orig")
     println("# nnkp folder of perturbed system       : $folder_pert")
     println("# QE save folder of reference system    : $wfcdir_orig")
     println("# QE save folder of perturbed system    : $wfcdir_pert")
     println("# Output amn file                       : $filename_output")
+    println("# Apply rigid displacement dR_n         : $displace")
     flush(stdout)
 
     generate_amn_using_rigid_WF(prefix, folder_orig, folder_pert,
-                                wfcdir_orig, wfcdir_pert, filename_output)
+                                wfcdir_orig, wfcdir_pert, filename_output; displace)
 
     println("# amn file written")
     flush(stdout)
