@@ -19,6 +19,8 @@ A Julia package for reading Quantum ESPRESSO wavefunction files (`wfcN.hdf5` and
   optional Wannier-center phase shift (`match_miller_indices`,
   `compute_wfc_overlap`).
 
+This code works only for norm-conserving pseudopotentials. Ultrasoft and PAW require additional terms which are not implemented here.
+
 ## Installation
 
 This package is not registered, so install it from the Git URL (or a local
